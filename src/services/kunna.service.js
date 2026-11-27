@@ -2,6 +2,8 @@ async function getFeatures() {
 
     // TODO 1: Obtener los datos desde KUNNA.
 
+    //Emplea  los   pdfs conexión con cuna y Fetch
+
     // TODO 2: Procesar los datos recibidos.
 
     // TODO 3: Construir el vector de siete features.
