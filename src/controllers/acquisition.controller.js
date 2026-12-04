@@ -14,6 +14,13 @@ function health(req, res) {
     });
 }
 
+// Código de error del servicio -> código HTTP (contrato)
+const HTTP_POR_CODIGO = {
+    NOT_IMPLEMENTED: 501,
+    KUNNA_BAD_RESPONSE: 502,  // la API externa responde mal
+    KUNNA_TIMEOUT: 504        // la API externa no responde a tiempo
+};
+
 async function createSample(req, res) {
 
     try {
@@ -26,20 +33,24 @@ async function createSample(req, res) {
 
         // Construir la respuesta según el contrato
         res.status(201).json({
-            dataId: sample._id,
+            dataId: sample._id.toString(),
             features: sample.features,
             featureCount: sample.featureCount,
-            createdAt: sample.createdAt
+            createdAt: sample.createdAt.toISOString()
         });
 
     } catch (error) {
 
-        if (error.code === 'NOT_IMPLEMENTED') {
-            return res.status(501).json({
+        const status = HTTP_POR_CODIGO[error.code];
+
+        if (status) {
+            console.warn(`${status}: ${error.message}`);
+            return res.status(status).json({
                 message: error.message
             });
         }
 
+        // Error al procesar o guardar en MongoDB
         console.error(error);
 
         res.status(500).json({
