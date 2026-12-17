@@ -1,6 +1,6 @@
 // Configuración de KUNNA. El token va en el .env, nunca en el código.
 const KUNNA_URL = process.env.KUNNA_URL || 'https://api.kunna.io/openapi/measurements/query/data';
-const KUNNA_TOKEN = process.env.KUNNA_TOKEN;
+const KUNNA_TOKEN = process.env.KUNNA_TOKEN || process.env.TOKEN;
 const KUNNA_TIMEOUT_MS = Number(process.env.KUNNA_TIMEOUT_MS || 10000);
 
 // Identificador del contador
@@ -167,7 +167,10 @@ function processMeasurements(data, predictionDate) {
     const measurements = records
         .map(r => ({
             date: fechaTexto(new Date(r.timestamp)),
-            consumption: Number(r.value)
+            timestamp: r.timestamp,          // se guarda en MongoDB (trazabilidad)
+            consumption: Number(r.value),
+            magnitude: r.magnitude,
+            metric: r.metric
         }))
         .filter(m =>
             /^\d{4}-\d{2}-\d{2}$/.test(m.date) &&
@@ -214,7 +217,8 @@ function buildFeatures(measurements, predictionDate) {
     ];
 }
 
-async function getFeatures() {
+// Adquirir y preparar una muestra completa (lo que se guarda en prepared_samples)
+async function acquireSample() {
 
     // Rango de fechas a pedir
     const timeRange = getTimeRange();
@@ -232,11 +236,32 @@ async function getFeatures() {
     console.log('Medidas:', measurements);
     console.log('Features:', features);
 
-    // TODO 4: Devolver el vector.
-    return features;
+    // TODO 4: Devolver la muestra completa (features + metadatos para trazabilidad)
+    return {
+        source: 'KUNNA',
+        deviceId: ALIAS,
+        magnitude: measurements[0].magnitude || 'electricityfacility',
+        metric: measurements[0].metric || 'kWh',
+        timeStart: timeRange.timeStart,
+        timeEnd: timeRange.timeEnd,
+        predictionDate: timeRange.predictionDate,
+        measurements: measurements.map(m => ({
+            timestamp: m.timestamp,
+            consumption: m.consumption
+        })),
+        features,
+        featureCount: features.length
+    };
+}
+
+// Se mantiene por compatibilidad: devuelve solo el vector
+async function getFeatures() {
+    const sample = await acquireSample();
+    return sample.features;
 }
 
 module.exports = {
+    acquireSample,
     getFeatures,
     // Exportadas para poder probarlas por separado
     getTimeRange,

@@ -1,14 +1,11 @@
 const Sample = require('../models/sample.model');
 
-async function saveSample(features) {
+async function saveSample(sampleData) {
 
-    // TODO 1: Almacenar la muestra en MongoDB.
-    const sample = await Sample.create({
-        features,
-        featureCount: features.length
-    });
+    // 1: Almacenar la muestra en MongoDB.
+    const sample = await Sample.create(sampleData);
 
-    // TODO 2: Devolver el documento almacenado.
+    // 2: Devolver el documento almacenado.
     return sample;
 }
 
