@@ -164,10 +164,10 @@ function processMeasurements(data, predictionDate) {
     // Transformar los registros (solo días anteriores al que se predice)
     const diaObjetivo = fechaTexto(predictionDate);
 
-    const measurements = records
+    const registros = records
         .map(r => ({
             date: fechaTexto(new Date(r.timestamp)),
-            timestamp: r.timestamp,          // se guarda en MongoDB (trazabilidad)
+            timestamp: r.timestamp,
             consumption: Number(r.value),
             magnitude: r.magnitude,
             metric: r.metric
@@ -178,25 +178,41 @@ function processMeasurements(data, predictionDate) {
             m.date < diaObjetivo
         );
 
-    // Ordenar cronológicamente, del más reciente al más antiguo
-    measurements.sort((a, b) => b.date.localeCompare(a.date));
+    // Agrupar por día: si KUNNA devuelve varias medidas de un mismo día
+    // (por ejemplo, una por hora), se suman para obtener el consumo diario.
+    const porDia = new Map();
 
-    // Validar que tenemos los tres días necesarios: los 3 anteriores al día objetivo
-    for (let i = 0; i < 3; i++) {
-        const esperado = fechaTexto(sumarDias(predictionDate, -(i + 1)));
-
-        if (!measurements[i] || measurements[i].date !== esperado) {
-            throw crearError(
-                `KUNNA no tiene el consumo del día ${esperado}`,
-                'KUNNA_BAD_RESPONSE'
-            );
+    for (const m of registros) {
+        const dia = porDia.get(m.date);
+        if (dia) {
+            dia.consumption += m.consumption;
+            if (m.timestamp < dia.timestamp) dia.timestamp = m.timestamp;
+        } else {
+            porDia.set(m.date, { ...m });
         }
     }
 
-    // Devolver las medidas procesadas
-    return measurements.slice(0, 3);
-}
+    // Validar que tenemos los tres días necesarios: los 3 anteriores al día objetivo
+    const measurements = [];
 
+    for (let i = 1; i <= 3; i++) {
+        const esperado = fechaTexto(sumarDias(predictionDate, -i));
+        const dia = porDia.get(esperado);
+
+        if (!dia) {
+            const recibidos = [...porDia.keys()].sort().join(', ') || 'ninguno';
+            throw crearError(
+                `KUNNA no tiene el consumo del día ${esperado} (días recibidos: ${recibidos})`,
+                'KUNNA_BAD_RESPONSE'
+            );
+        }
+
+        measurements.push(dia);
+    }
+
+    // Del más reciente al más antiguo: [t, t-1, t-2]
+    return measurements;
+}
 // ---------------------------------------------------------------------------
 // TODO 3: Construir el vector de siete features
 // [consumo_t, consumo_t-1, consumo_t-2, hora, dia_semana, mes, dia_mes]
